@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xadrez do José</title>
+<meta name="claude:search" content="Jogo de xadrez em português para dois jogadores no mesmo celular, ou contra o computador em três níveis. Ao tocar numa peça, o tabuleiro mostra para onde ela pode andar, avisa quais casas são perigosas e explica a regra de cada peça. Tabuleiro de madeira clássico, com desfazer, peças capturadas, placar e lista de lances. Feito como app instalável (PWA) para virar APK.">
+<meta name="theme-color" content="#2a1a10">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#2a1a10;--wood:#4a2e1b;--frame:#6b4426;--ink:#f6ead8;--mute:#cdb79c;--acc:#ffc93c;--lt:#f0d9b5;--dk:#b58863;--red:#ff5a4e;--org:#ff9b2f;--bw:min(calc(100vw - 52px),560px);--sq:calc(var(--bw)/8)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg) radial-gradient(ellipse at 50% 0,#4a2e1b 0,transparent 70%);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;min-height:100vh;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,button{font-family:Fredoka,Nunito,system-ui,sans-serif}
+button{font:600 15px Fredoka,system-ui,sans-serif;color:var(--ink);background:var(--wood);border:2px solid var(--frame);border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button[aria-pressed=true]{background:var(--acc);color:#2a1a10;border-color:var(--acc)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.app{max-width:1100px;margin:0 auto;padding:12px 16px 32px;display:grid;gap:16px}
+@media(min-width:900px){.app{grid-template-columns:auto minmax(0,1fr);align-items:start;padding-top:24px}.side{padding-top:52px}}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header h1{margin:0;font-size:clamp(28px,7vw,40px);line-height:1.05;font-weight:700}
+.status{display:flex;align-items:center;gap:10px;font:600 18px Fredoka,sans-serif}
+.chip{width:22px;height:22px;border-radius:50%;border:2px solid var(--acc);flex:none}
+.chip.w{background:#fff}.chip.b{background:#111}
+.status.check{color:var(--red)}
+</style>
+<div class="app">
+<main>
+<header>
+  <h1>Xadrez do José</h1>
+  <div class="status" id="status" aria-live="polite"><span class="chip w"></span><span>Vez das Brancas</span></div>
+</header>
+
+<style>
+.capt{display:flex;align-items:center;gap:6px;min-height:34px;font-size:22px;color:var(--mute);margin:8px 0 6px}
+.capt small{font:700 13px Nunito,sans-serif;color:var(--mute)}
+.capt .adv{font:700 14px Nunito,sans-serif;color:var(--acc);margin-left:auto}
+.housing{background:linear-gradient(145deg,#7a4e2c,#4a2e1b);padding:10px;border-radius:18px;box-shadow:0 18px 40px #0008,inset 0 2px 0 #fff2;width:calc(var(--bw) + 20px)}
+.board{display:grid;grid-template-columns:repeat(8,var(--sq));grid-template-rows:repeat(8,var(--sq));border-radius:6px;overflow:hidden;touch-action:manipulation;user-select:none}
+.sq{position:relative;display:grid;place-items:center;cursor:pointer}
+.sq.l{background:var(--lt)}.sq.d{background:var(--dk)}
+.sq.last.l{background:#f3e27a}.sq.last.d{background:#d4b84a}
+.sq.sel{box-shadow:inset 0 0 0 4px var(--acc)}
+.sq.chk{background:radial-gradient(circle,#ff5a4e 0,#ff5a4ecc 40%,transparent 75%)}
+.co{position:absolute;font:800 calc(var(--sq)*.2) Nunito,sans-serif;opacity:.75;pointer-events:none}
+.co.f{right:3px;bottom:1px}.co.r{left:3px;top:1px}
+.sq.l .co{color:var(--dk)}.sq.d .co{color:var(--lt)}
+.pc{font-size:calc(var(--sq)*.82);line-height:1;font-family:"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif;pointer-events:none;transition:transform .15s}
+.pc.w{color:#fffaf0;-webkit-text-stroke:1.5px #1b120b;text-shadow:0 2px 2px #0006}
+.pc.b{color:#1b120b;-webkit-text-stroke:1px #000;text-shadow:0 1px 0 #fff5,0 2px 3px #0006}
+.face .pc.b{transform:rotate(180deg)}
+.sq.sel .pc{transform:scale(1.12)}.face .sq.sel .pc.b{transform:rotate(180deg) scale(1.12)}
+.dot::after{content:"";position:absolute;width:30%;height:30%;border-radius:50%;background:#1b120b55}
+.cap::after{content:"";position:absolute;inset:6%;border-radius:50%;border:calc(var(--sq)*.08) solid #1b120b55}
+.dot.dng::after{background:var(--org)}.cap.dng::after{border-color:var(--org)}
+</style>
+<div class="capt" id="capB"></div>
+<div class="housing"><div class="board" id="board" role="grid" aria-label="Tabuleiro de xadrez"></div></div>
+<div class="capt" id="capW"></div>
+</main>
+
+<style>
+.side{display:grid;gap:14px}
+.tip{background:#f6ead8;color:#2a1a10;border-radius:16px;padding:14px 16px;min-height:96px;box-shadow:0 8px 20px #0005}
+.tip h3{margin:0 0 4px;font-size:20px;display:flex;align-items:center;gap:8px}
+.tip h3 .g{font-size:30px;line-height:1}
+.tip p{margin:4px 0}
+.tip .warn{color:#b3261e;font-weight:800}
+.tip .good{color:#1e6b2f;font-weight:800}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row button{flex:1 1 auto}
+.grp{background:#0003;border-radius:16px;padding:12px;display:grid;gap:10px}
+.grp label{font:700 13px Nunito,sans-serif;color:var(--mute)}
+.moves{background:#0003;border-radius:16px;padding:12px 14px;max-height:220px;overflow:auto;font:700 15px Nunito,sans-serif}
+.moves ol{margin:0;padding-left:28px;columns:2;column-gap:24px}
+.moves li{color:var(--mute)}.moves li span{color:var(--ink);display:inline-block;min-width:4.2em}
+.moves h3{margin:0 0 6px;font-size:16px}
+.legend{font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 14px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:5px}
+</style>
+<section class="side">
+  <div class="tip" id="tip" aria-live="polite"></div>
+  <div class="row">
+    <button id="bNew">Novo jogo</button>
+    <button id="bUndo">Desfazer</button>
+    <button id="bFlip">Girar</button>
+    <button id="bRules">Como jogar</button>
+  </div>
+  <div class="grp">
+    <label>Jogar contra</label>
+    <div class="row" id="gMode">
+      <button data-v="pvp" aria-pressed="true">Outra pessoa</button>
+      <button data-v="ai" aria-pressed="false">Computador</button>
+    </div>
+    <div class="row" id="gLvl" hidden>
+      <button data-v="1" aria-pressed="true">Fácil</button>
+      <button data-v="2" aria-pressed="false">Médio</button>
+      <button data-v="3" aria-pressed="false">Difícil</button>
+    </div>
+    <label>Ajudas</label>
+    <div class="row">
+      <button id="tTips" aria-pressed="true">Dicas</button>
+      <button id="tDng" aria-pressed="true">Perigos</button>
+      <button id="tFace" aria-pressed="false">Frente a frente</button>
+    </div>
+    <div class="legend"><span><i style="background:#cdb79c"></i>pode andar</span><span><i style="background:var(--org)"></i>casa perigosa</span><span><i style="background:var(--red)"></i>Rei em xeque</span></div>
+  </div>
+  <div class="moves"><h3>Lances</h3><ol id="moves"></ol></div>
+</section>
+</div>
+
+<style>
+.ov{position:fixed;inset:0;background:#000a;display:grid;place-items:center;padding:16px;z-index:9}
+.ov[hidden]{display:none}
+.dlg{background:#f6ead8;color:#2a1a10;border-radius:20px;padding:20px;max-width:520px;width:100%;max-height:88vh;overflow:auto;box-shadow:0 20px 50px #000a}
+.dlg h2{margin:0 0 8px;font-size:28px;line-height:1.1}
+.dlg button{background:#2a1a10;color:#f6ead8;border-color:#2a1a10}
+.promo{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.promo button{font-size:44px;min-height:76px;padding:0;background:#b58863;border-color:#6b4426;color:#fffaf0;-webkit-text-stroke:1.5px #1b120b}
+.promo button span{display:block;font:700 12px Nunito,sans-serif;-webkit-text-stroke:0;color:#2a1a10}
+.rules dl{margin:0}.rules dt{font:700 18px Fredoka,sans-serif;margin-top:12px;display:flex;align-items:center;gap:8px}
+.rules dt b{font-size:30px;font-weight:400;font-family:"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif}
+.rules dd{margin:2px 0 0}
+</style>
+<div class="ov" id="ovPromo" hidden><div class="dlg"><h2>Seu peão chegou ao fim!</h2><p>Ele vira outra peça. Quase sempre a Dama é a melhor escolha.</p><div class="promo" id="promo"></div></div></div>
+<div class="ov" id="ovEnd" hidden><div class="dlg"><h2 id="endT"></h2><p id="endP"></p><div class="row"><button id="bAgain">Jogar de novo</button><button id="bSee">Ver tabuleiro</button></div></div></div>
+<div class="ov" id="ovRules" hidden><div class="dlg rules">
+<h2>Como jogar xadrez</h2>
+<p><strong>Objetivo:</strong> dar <strong>xeque-mate</strong>, ou seja, atacar o Rei do adversário de um jeito que ele não consiga escapar. As Brancas sempre começam.</p>
+<dl id="rulesList"></dl>
+<dl>
+<dt>Xeque</dt><dd>Quando o Rei está sendo atacado. O jogador precisa salvar o Rei: fugir, colocar uma peça na frente ou capturar quem está atacando.</dd>
+<dt>Roque</dt><dd>Um lance especial em que o Rei anda 2 casas para o lado da Torre e a Torre pula para o outro lado dele. Só vale se o Rei e a Torre ainda não se mexeram, se não houver peças entre eles e se o Rei não estiver em xeque nem passar por casa atacada.</dd>
+<dt>En passant</dt><dd>Se um peão inimigo anda 2 casas e para bem do lado do seu peão, você pode capturá-lo como se ele tivesse andado só 1. Mas tem que ser logo no lance seguinte!</dd>
+<dt>Empate</dt><dd>Acontece quando quem joga não tem nenhum lance permitido e não está em xeque (isso se chama <em>afogamento</em>), quando só sobram os Reis ou após 50 lances seguidos sem captura nem movimento de peão.</dd>
+</dl>
+<div class="row" style="margin-top:16px"><button id="bClose">Entendi!</button></div>
+</div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const NAME={P:'Peão',N:'Cavalo',B:'Bispo',R:'Torre',Q:'Dama',K:'Rei'};
+const ART={P:'o',N:'o',B:'o',R:'a',Q:'a',K:'o'};
+const LET={P:'',N:'C',B:'B',R:'T',Q:'D',K:'R'};
+const PTS={P:1,N:3,B:3,R:5,Q:9,K:0};
+const VAL={P:100,N:320,B:330,R:500,Q:900,K:0};
+const GL={K:'♚',Q:'♛',R:'♜',B:'♝',N:'♞',P:'♟'};
+const RULE={
+K:'Anda só 1 casa, para qualquer lado. É a peça mais importante: se ela for capturada (xeque-mate), o jogo acaba. Nunca pode ir para uma casa atacada.',
+Q:'A peça mais forte! Anda quantas casas quiser em linha reta ou na diagonal, para qualquer lado. Vale 9 pontos.',
+R:'Anda quantas casas quiser em linha reta: para frente, para trás e para os lados. Não anda na diagonal. Vale 5 pontos.',
+B:'Anda quantas casas quiser na diagonal. Fica sempre na mesma cor de casa em que começou. Vale 3 pontos.',
+N:'Anda em "L": 2 casas numa direção e depois 1 para o lado. É a única peça que pode pular as outras! Vale 3 pontos.',
+P:'Anda 1 casa para frente (no primeiro lance pode andar 2). Captura na diagonal, 1 casa à frente. Se chegar ao outro lado, vira outra peça. Vale 1 ponto.'};
+const KN=[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+const KG=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+const RD=[[-1,0],[1,0],[0,-1],[0,1]],BD=[[-1,-1],[-1,1],[1,-1],[1,1]];
+const col=p=>p?(p===p.toUpperCase()?'w':'b'):null;
+const typ=p=>p.toUpperCase();
+const opp=c=>c==='w'?'b':'w';
+const ok=(r,c)=>r>=0&&r<8&&c>=0&&c<8;
+const sqn=i=>'abcdefgh'[i&7]+(8-(i>>3));
+const glyph=p=>GL[typ(p)]+'︎';
+const CN={w:'Brancas',b:'Pretas'};
+
+function init(){const b=[];for(const ch of 'rnbqkbnrpppppppp8888PPPPPPPPRNBQKBNR'){if(/\d/.test(ch))for(let i=0;i<+ch;i++)b.push(null);else b.push(ch)}return{b,turn:'w',cr:{K:1,Q:1,k:1,q:1},ep:-1,half:0}}
+
+function attacked(s,sq,by){
+  const b=s.b,r=sq>>3,c=sq&7,P=t=>by==='w'?t:t.toLowerCase(),at=(rr,cc)=>ok(rr,cc)?b[rr*8+cc]:undefined;
+  const pr=by==='w'?r+1:r-1;
+  if(at(pr,c-1)===P('P')||at(pr,c+1)===P('P'))return true;
+  for(const[dr,dc]of KN)if(at(r+dr,c+dc)===P('N'))return true;
+  for(const[dr,dc]of KG)if(at(r+dr,c+dc)===P('K'))return true;
+  for(const[ds,a,q]of[[RD,P('R'),P('Q')],[BD,P('B'),P('Q')]])for(const[dr,dc]of ds){let rr=r+dr,cc=c+dc;while(ok(rr,cc)){const x=b[rr*8+cc];if(x){if(x===a||x===q)return true;break}rr+=dr;cc+=dc}}
+  return false;
+}
+const kingSq=(b,c)=>b.indexOf(c==='w'?'K':'k');
+const inCheck=s=>attacked(s,kingSq(s.b,s.turn),opp(s.turn));
+
+function pseudo(s){
+  const m=[],me=s.turn,b=s.b;
+  for(let f=0;f<64;f++){
+    const p=b[f];if(!p||col(p)!==me)continue;
+    const t=typ(p),r=f>>3,c=f&7,add=(tr,tc,x)=>m.push({f,t:tr*8+tc,...x});
+    if(t==='P'){
+      const d=me==='w'?-1:1,sr=me==='w'?6:1,lr=me==='w'?0:7,push=(tr,tc)=>add(tr,tc,tr===lr?{promo:true}:{});
+      if(ok(r+d,c)&&!b[(r+d)*8+c]){push(r+d,c);if(r===sr&&!b[(r+2*d)*8+c])add(r+2*d,c,{dbl:true})}
+      for(const dc of[-1,1]){const tr=r+d,tc=c+dc;if(!ok(tr,tc))continue;const q=b[tr*8+tc];if(q&&col(q)!==me)push(tr,tc);else if(tr*8+tc===s.ep)add(tr,tc,{ep:true})}
+    }else if(t==='N'||t==='K'){
+      for(const[dr,dc]of t==='N'?KN:KG){const tr=r+dr,tc=c+dc;if(!ok(tr,tc))continue;const q=b[tr*8+tc];if(!q||col(q)!==me)add(tr,tc)}
+      const base=me==='w'?56:0,R=me==='w'?'R':'r',kk=me==='w'?'K':'k',qq=me==='w'?'Q':'q',o=opp(me);
+      if(t==='K'&&f===base+4){
+        if(s.cr[kk]&&!b[base+5]&&!b[base+6]&&b[base+7]===R&&!attacked(s,base+4,o)&&!attacked(s,base+5,o)&&!attacked(s,base+6,o))add(r,6,{castle:'K'});
+        if(s.cr[qq]&&!b[base+3]&&!b[base+2]&&!b[base+1]&&b[base]===R&&!attacked(s,base+4,o)&&!attacked(s,base+3,o)&&!attacked(s,base+2,o))add(r,2,{castle:'Q'});
+      }
+    }else{
+      for(const[dr,dc]of t==='R'?RD:t==='B'?BD:[...RD,...BD]){let tr=r+dr,tc=c+dc;while(ok(tr,tc)){const q=b[tr*8+tc];if(!q)add(tr,tc);else{if(col(q)!==me)add(tr,tc);break}tr+=dr;tc+=dc}}
+    }
+  }
+  return m;
+}
+function make(s,m){
+  const b=s.b.slice(),p=b[m.f],me=s.turn,t=typ(p);let cap=b[m.t];
+  b[m.t]=p;b[m.f]=null;
+  if(m.ep){const cs=m.t+(me==='w'?8:-8);cap=b[cs];b[cs]=null}
+  if(m.promo){const pr=m.pp||'Q';b[m.t]=me==='w'?pr:pr.toLowerCase()}
+  if(m.castle){const base=me==='w'?56:0;if(m.castle==='K'){b[base+5]=b[base+7];b[base+7]=null}else{b[base+3]=b[base];b[base]=null}}
+  const cr={...s.cr};
+  if(t==='K'){if(me==='w')cr.K=cr.Q=0;else cr.k=cr.q=0}
+  for(const[q,k]of[[63,'K'],[56,'Q'],[7,'k'],[0,'q']])if(m.f===q||m.t===q)cr[k]=0;
+  return{b,turn:opp(me),cr,ep:m.dbl?(m.f+m.t)/2:-1,half:(t==='P'||cap)?0:s.half+1,cap:cap||null};
+}
+function legal(s){return pseudo(s).filter(m=>{const n=make(s,m);return!attacked(n,kingSq(n.b,s.turn),n.turn)})}
+
+/* computador */
+function evalW(s){let e=0;for(let i=0;i<64;i++){const p=s.b[i];if(!p)continue;const t=typ(p),r=i>>3,c=i&7,w=col(p)==='w';let v=VAL[t];
+  if(t==='N'||t==='B')v+=(7-Math.abs(3.5-r)*2-Math.abs(3.5-c)*2)*4;
+  if(t==='P')v+=(w?6-r:r-1)*6+(c>1&&c<6?6:0);
+  e+=w?v:-v}return e}
+function order(s,ms){return ms.map(m=>({m,k:(s.b[m.t]?VAL[typ(s.b[m.t])]*10-VAL[typ(s.b[m.f])]:0)+(m.promo?8000:0)})).sort((a,b)=>b.k-a.k).map(x=>x.m)}
+function nega(s,d,a,bt,ply){
+  if(d===0){const e=evalW(s);return s.turn==='w'?e:-e}
+  const ms=legal(s);if(!ms.length)return inCheck(s)?-100000+ply:0;
+  let best=-Infinity;
+  for(const m of order(s,ms)){const v=-nega(make(s,m),d-1,-bt,-a,ply+1);if(v>best)best=v;if(v>a)a=v;if(a>=bt)break}
+  return best;
+}
+function aiPick(s,lvl){
+  const ms=legal(s),noise=lvl===1?120:lvl===2?25:6;let best=null,bv=-Infinity;
+  for(const m of order(s,ms)){const v=-nega(make(s,m),lvl-1,-Infinity,Infinity,1)+Math.random()*noise;if(v>bv){bv=v;best=m}}
+  return best;
+}
+
+/* notação */
+function san(s,m){
+  const p=s.b[m.f],t=typ(p);let o;
+  if(m.castle)o=m.castle==='K'?'O-O':'O-O-O';
+  else{
+    o=LET[t];
+    if(t!=='P'){const ot=legal(s).filter(x=>x.t===m.t&&x.f!==m.f&&s.b[x.f]===p);if(ot.length)o+=ot.some(x=>(x.f&7)===(m.f&7))?String(8-(m.f>>3)):'abcdefgh'[m.f&7]}
+    const cap=s.b[m.t]||m.ep;
+    if(t==='P'&&cap)o+='abcdefgh'[m.f&7];
+    if(cap)o+='x';o+=sqn(m.t);
+    if(m.promo)o+='='+LET[m.pp||'Q'];
+  }
+  const n=make(s,m);if(inCheck(n))o+=legal(n).length?'+':'#';
+  return o;
+}
+
+/* estado da tela */
+let S=init(),H=[],sel=-1,tg=[],last=null,msg='',busy=false,over=false;
+const O={mode:'pvp',lvl:1,flip:false,face:false,tips:true,dng:true};
+try{const d=JSON.parse(localStorage.getItem('xadrez-jose')||'null');if(d&&d.S&&d.S.b&&d.S.b.length===64){S=d.S;H=d.H||[];last=d.last||null;Object.assign(O,d.O||{})}}catch(e){}
+const save=()=>{try{localStorage.setItem('xadrez-jose',JSON.stringify({S,H,last,O}))}catch(e){}};
+
+const board=$('#board');
+function render(){
+  const chk=inCheck(S)?kingSq(S.b,S.turn):-1;
+  let h='';
+  for(let v=0;v<64;v++){
+    const i=O.flip?63-v:v,r=i>>3,c=i&7,p=S.b[i],mv=tg.find(m=>m.t===i);
+    let cl='sq '+((r+c)%2?'d':'l');
+    if(last&&(last.f===i||last.t===i))cl+=' last';
+    if(i===sel)cl+=' sel';
+    if(i===chk)cl+=' chk';
+    if(mv){cl+=p||mv.ep?' cap':' dot';if(O.dng&&mv.danger)cl+=' dng'}
+    const vr=v>>3,vc=v&7;
+    h+=`<div class="${cl}" data-i="${i}" role="gridcell" aria-label="${sqn(i)}${p?' '+NAME[typ(p)]+(col(p)==='w'?' branco':' preto'):''}">`
+      +(vc===0?`<span class="co r">${8-r}</span>`:'')+(vr===7?`<span class="co f">${'abcdefgh'[c]}</span>`:'')
+      +(p?`<span class="pc ${col(p)}">${glyph(p)}</span>`:'')+'</div>';
+  }
+  board.innerHTML=h;
+  $('.housing').classList.toggle('face',O.face);
+  const st=$('#status');st.classList.toggle('check',chk>=0);
+  st.innerHTML=`<span class="chip ${S.turn}"></span><span>${over?'Fim de jogo':(chk>=0?'Xeque! ':'')+'Vez das '+CN[S.turn]+(O.mode==='ai'&&S.turn==='b'?' (computador)':'')}</span>`;
+  // capturadas
+  const full={P:8,N:2,B:2,R:2,Q:1},cnt={};for(const p of S.b)if(p)cnt[p]=(cnt[p]||0)+1;
+  let pw=0,pb=0;for(const p of S.b)if(p){if(col(p)==='w')pw+=PTS[typ(p)];else pb+=PTS[typ(p)]}
+  const lost=c=>Object.keys(full).map(t=>{const k=c==='w'?t:t.toLowerCase(),n=Math.max(0,full[t]-(cnt[k]||0));return glyph(t).repeat(n)}).join('');
+  const top=O.flip?'w':'b',bot=opp(top);
+  const capRow=c=>{const got=lost(opp(c)),adv=c==='w'?pw-pb:pb-pw;return`<small>${CN[c]} capturaram:</small> ${got||'<small>nada ainda</small>'}${adv>0?`<span class="adv">+${adv} pontos</span>`:''}`};
+  $('#capB').innerHTML=capRow(top);$('#capW').innerHTML=capRow(bot);
+  // lances
+  let ml='';for(let k=0;k<H.length;k+=2)ml+=`<li><span>${H[k].san}</span>${H[k+1]?`<span>${H[k+1].san}</span>`:''}</li>`;
+  const mo=$('#moves');mo.innerHTML=ml||'<small style="color:var(--mute)">Nenhum lance ainda.</small>';mo.parentElement.scrollTop=1e5;
+  renderTip();
+  for(const[id,k]of[['#tTips','tips'],['#tDng','dng'],['#tFace','face']])$(id).setAttribute('aria-pressed',O[k]);
+  for(const b of document.querySelectorAll('#gMode button'))b.setAttribute('aria-pressed',b.dataset.v===O.mode);
+  for(const b of document.querySelectorAll('#gLvl button'))b.setAttribute('aria-pressed',+b.dataset.v===O.lvl);
+  $('#gLvl').hidden=O.mode!=='ai';
+}
+function renderTip(){
+  const tip=$('#tip');
+  if(sel>=0){
+    const p=S.b[sel],t=typ(p);
+    let x=`<h3><span class="g">${glyph(p)}</span>${NAME[t]}</h3>`;
+    if(O.tips)x+=`<p>${RULE[t]}</p>`;
+    x+=`<p>${tg.length?`Est${ART[t]==='a'?'a':'e'} ${NAME[t]} tem <strong>${tg.length}</strong> ${tg.length>1?'lances possíveis':'lance possível'}.`:'<span class="warn">Esta peça não pode se mexer agora.</span>'}</p>`;
+    if(O.tips){
+      if(tg.some(m=>m.castle))x+='<p class="good">Dá para fazer o roque! Toque na casa 2 passos ao lado do Rei.</p>';
+      if(tg.some(m=>m.ep))x+='<p class="good">Dá para capturar en passant!</p>';
+      if(O.dng&&tg.some(m=>m.danger))x+='<p>As casas em <strong style="color:#c56a00">laranja</strong> são perigosas: lá a peça pode ser capturada sem ninguém para proteger.</p>';
+    }
+    tip.innerHTML=x;return;
+  }
+  tip.innerHTML=msg||'<h3>Vamos jogar!</h3><p>Toque numa peça para ver para onde ela pode andar. As Brancas começam.</p>';
+}
+
+function threatened(s,c){
+  // peças de c atacadas e sem defesa
+  const out=[];const o=opp(c);
+  for(let i=0;i<64;i++){const p=s.b[i];if(!p||col(p)!==c||typ(p)==='K')continue;if(attacked(s,i,o)&&!attacked(s,i,c))out.push(i)}
+  return out;
+}
+function select(i){
+  sel=i;const all=legal(S).filter(m=>m.f===i);
+  tg=all.map(m=>{const n=make(S,m);return{...m,danger:typ(S.b[i])!=='K'&&attacked(n,m.t,n.turn)&&!attacked(n,m.t,S.turn)}});
+}
+function clickSq(i){
+  if(busy||over)return;
+  if(O.mode==='ai'&&S.turn==='b')return;
+  const p=S.b[i];
+  if(sel>=0){
+    const m=tg.find(x=>x.t===i);
+    if(m){if(m.promo){askPromo(m);return}play(m);return}
+  }
+  if(p&&col(p)===S.turn){if(sel===i){sel=-1;tg=[]}else select(i)}
+  else{sel=-1;tg=[];if(p&&O.tips){msg=`<h3><span class="g">${glyph(p)}</span>${NAME[typ(p)]} d${CN[col(p)]==='Brancas'?'as':'as'} ${CN[col(p)]}</h3><p>Essa peça é do adversário. Agora é a vez das ${CN[S.turn]}.</p>`}}
+  render();
+}
+function askPromo(m){
+  const c=S.turn;
+  $('#promo').innerHTML=['Q','R','B','N'].map(t=>`<button data-t="${t}" style="${c==='b'?'color:#1b120b;-webkit-text-stroke:1px #000':''}">${GL[t]}︎<span>${NAME[t]}</span></button>`).join('');
+  $('#ovPromo').hidden=false;
+  $('#promo').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('#ovPromo').hidden=true;play({...m,pp:b.dataset.t})};
+}
+function play(m){
+  const before=S,mover=S.b[m.f],me=S.turn,s=san(S,m);
+  H.push({s:S,san:s,last});
+  S=make(S,m);last={f:m.f,t:m.t};sel=-1;tg=[];
+  // mensagem
+  let x='';
+  const who=O.mode==='ai'&&me==='b'?'O computador':'As '+CN[me];
+  x+=`<h3><span class="g">${glyph(mover)}</span>${who} jogou ${s}</h3>`;
+  if(S.cap)x+=`<p class="good">Capturou ${typ(S.cap)==='P'?'um':'um'}${typ(S.cap)==='Q'||typ(S.cap)==='R'?'a':''} ${NAME[typ(S.cap)]}! (+${PTS[typ(S.cap)]} ${PTS[typ(S.cap)]>1?'pontos':'ponto'})</p>`;
+  if(m.castle)x+='<p class="good">Roque! O Rei ficou mais protegido e a Torre entrou no jogo.</p>';
+  if(m.promo)x+=`<p class="good">O peão virou ${ART[m.pp||'Q']==='a'?'uma':'um'} ${NAME[m.pp||'Q']}!</p>`;
+  if(inCheck(S))x+=`<p class="warn">Xeque! O Rei das ${CN[S.turn]} está sendo atacado. Ele precisa fugir, bloquear ou capturar quem ataca.</p>`;
+  if(O.tips){
+    const t=typ(mover);
+    if(t!=='K'&&attacked(S,m.t,S.turn)&&!attacked(S,m.t,me))x+=`<p class="warn">Cuidado: ess${ART[typ(S.b[m.t])]==='a'?'a':'e'} ${NAME[typ(S.b[m.t])]} em ${sqn(m.t)} pode ser capturad${ART[typ(S.b[m.t])]} e ninguém está protegendo.</p>`;
+    const th=threatened(S,S.turn).filter(i=>i!==m.t);
+    if(th.length&&!inCheck(S))x+=`<p>Atenção, ${CN[S.turn]}: ${th.slice(0,3).map(i=>NAME[typ(S.b[i])]+' em '+sqn(i)).join(', ')} ${th.length>1?'estão em perigo':'está em perigo'}.</p>`;
+  }
+  msg=x;
+  checkEnd();save();render();
+  if(!over&&O.mode==='ai'&&S.turn==='b')aiTurn();
+}
+function aiTurn(){busy=true;render();setTimeout(()=>{const m=aiPick(S,O.lvl);busy=false;if(m)play({...m,pp:'Q'})},350)}
+function checkEnd(){
+  const ms=legal(S);let t='',p='';
+  if(!ms.length){
+    if(inCheck(S)){const w=opp(S.turn);t='Xeque-mate!';p=O.mode==='ai'?(w==='w'?'Você venceu o computador! Parabéns, campeão!':'O computador venceu desta vez. Que tal tentar de novo? Use o Desfazer para ver onde dava para melhorar.'):`As ${CN[w]} venceram! O Rei das ${CN[S.turn]} não tem para onde fugir.`}
+    else{t='Empate por afogamento';p=`As ${CN[S.turn]} não estão em xeque, mas não têm nenhum lance permitido. Quando isso acontece, ninguém ganha.`}
+  }else if(S.b.every(x=>!x||typ(x)==='K')){t='Empate';p='Só sobraram os dois Reis. Ninguém consegue dar xeque-mate.'}
+  else if(S.half>=100){t='Empate';p='Foram 50 lances seguidos sem captura nem movimento de peão.'}
+  if(t){over=true;$('#endT').textContent=t;$('#endP').textContent=p;setTimeout(()=>{$('#ovEnd').hidden=false},400)}
+}
+function newGame(){S=init();H=[];sel=-1;tg=[];last=null;over=false;msg='';$('#ovEnd').hidden=true;save();render()}
+function undo(){
+  if(busy||!H.length)return;
+  let n=O.mode==='ai'?(S.turn==='w'&&H.length>=2?2:1):1;
+  while(n--&&H.length){const e=H.pop();S=e.s;last=e.last}
+  over=false;sel=-1;tg=[];msg=O.tips?'<h3>Lance desfeito</h3><p>Pense de novo com calma. Toque numa peça para ver as opções.</p>':'';
+  save();render();
+  if(O.mode==='ai'&&S.turn==='b')aiTurn();
+}
+
+board.addEventListener('click',e=>{const d=e.target.closest('.sq');if(d)clickSq(+d.dataset.i)});
+$('#bNew').onclick=newGame;
+$('#bUndo').onclick=undo;
+$('#bFlip').onclick=()=>{O.flip=!O.flip;save();render()};
+$('#tTips').onclick=()=>{O.tips=!O.tips;save();render()};
+$('#tDng').onclick=()=>{O.dng=!O.dng;save();render()};
+$('#tFace').onclick=()=>{O.face=!O.face;save();render()};
+$('#gMode').onclick=e=>{const b=e.target.closest('button');if(!b)return;O.mode=b.dataset.v;if(O.mode==='ai')O.face=false;save();render();if(O.mode==='ai'&&S.turn==='b'&&!over)aiTurn()};
+$('#gLvl').onclick=e=>{const b=e.target.closest('button');if(!b)return;O.lvl=+b.dataset.v;save();render()};
+$('#rulesList').innerHTML=['K','Q','R','B','N','P'].map(t=>`<dt><b>${GL[t]}︎</b>${NAME[t]}</dt><dd>${RULE[t]}</dd>`).join('');
+$('#bRules').onclick=()=>{$('#ovRules').hidden=false};
+$('#bClose').onclick=()=>{$('#ovRules').hidden=true};
+$('#bAgain').onclick=newGame;
+$('#bSee').onclick=()=>{$('#ovEnd').hidden=true};
+for(const ov of document.querySelectorAll('.ov'))ov.addEventListener('click',e=>{if(e.target===ov&&ov.id!=='ovPromo')ov.hidden=true});
+
+checkEnd();render();
+if(!over&&O.mode==='ai'&&S.turn==='b')aiTurn();
+try{if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+}
+</script>
+</body>
+</html>
